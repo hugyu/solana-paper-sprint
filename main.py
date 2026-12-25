@@ -10,7 +10,7 @@ import makefun_bars
 history = {}
 
 
-def momentum(closes, lookback=6):
+def momentum(closes, lookback=12):
     if len(closes) <= lookback or closes[-lookback - 1] <= 0:
         return 0.0
     return closes[-1] / closes[-lookback - 1] - 1.0
@@ -27,21 +27,22 @@ def on_batch(state, batch):
             del closes[:-24]
     if state.warming_up:
         return []
-    # Sell held symbols whose momentum has rolled over.
+    # Sell held symbols whose momentum has rolled over. A sell order
+    # carries qty (the held quantity), not a notional amount.
     for symbol in sorted(state.positions):
-        if momentum(history.get(symbol, [])) < -0.01:
+        if momentum(history.get(symbol, [])) < 0.0:
             orders.append(
                 {
                     "side": "sell",
                     "symbol": symbol,
-                    "notional_quote_units": 10**15,
+                    "qty": state.positions[symbol].qty,
                     "max_slippage_bps": 300,
                 }
             )
-    # Buy the strongest riser not already held, sized at 15% of cash.
+    # Buy the strongest riser not already held, sized at 10% of cash.
     if state.cash > 0 and len(state.positions) < 3:
         best_symbol = None
-        best_momentum = 0.02
+        best_momentum = 0.03
         for symbol in sorted(history):
             if symbol in state.positions:
                 continue
@@ -54,7 +55,7 @@ def on_batch(state, batch):
                 {
                     "side": "buy",
                     "symbol": best_symbol,
-                    "notional_quote_units": state.cash * 15 // 100,
+                    "notional_quote_units": state.cash * 10 // 100,
                     "max_slippage_bps": 300,
                 }
             )
